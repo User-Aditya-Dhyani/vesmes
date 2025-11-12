@@ -4,12 +4,16 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
     flake-utils.url = "github:numtide/flake-utils";
+    rust-overlay.url = "github:oxalica/rust-overlay";
   };
 
-  outputs = { self, nixpkgs, flake-utils, ... }:
+  outputs = { self, nixpkgs, flake-utils, rust-overlay, ... }:
     flake-utils.lib.eachDefaultSystem (system:
       let
-        pkgs = import nixpkgs { inherit system; };
+        pkgs = import nixpkgs { 
+        inherit system; 
+        overlays = [ rust-overlay.overlays.default ];
+        };
         stdenv = pkgs.stdenv;
         makeWrapper = pkgs.makeWrapper;
         rustPlatform = pkgs.rustPlatform;
@@ -353,8 +357,7 @@ RUNEOF
 
 				devShells.default = pkgs.mkShell {
 					buildInputs = [
-						pkgs.cargo
-						pkgs.rustc
+						(pkgs.rust-bin.stable.latest.default)
 						bluez_5_72
 						pkgs.dbus
 						pkgs.pkg-config

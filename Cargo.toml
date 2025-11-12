@@ -15,6 +15,9 @@ tokio = { version = "1.40", features = ["macros", "process", "rt-multi-thread", 
 # terminal UI + input
 ratatui = { version = "0.26", default-features = false, features = ["crossterm"] }
 crossterm = "0.28"
+tui-textarea = "0.4"
+unicode-width = "0.1"
+color-eyre = "0.6"
 
 # error handling and logging
 anyhow = "1.0"
@@ -28,8 +31,10 @@ serde_json = "1.0"
 # optional utils for parsing mesh-cfgclient output
 regex = "1.10"
 
+dbus = "0.9"
+
 [build-dependencies]
-# none required yet
+pkg-config = "0.3"
 
 [profile.release]
 opt-level = 3
