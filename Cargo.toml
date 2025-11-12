@@ -1,0 +1,43 @@
+[package]
+name = "mesh-tui"
+version = "0.1.0"
+edition = "2021"
+authors = ["Your Name <you@example.com>"]
+license = "MIT"
+description = "Interactive Bluetooth Mesh configuration TUI using BlueZ mesh-cfgclient (PB-ADV provisioning)"
+repository = "https://github.com/youruser/mesh-tui"
+readme = "README.md"
+
+[dependencies]
+# async runtime
+tokio = { version = "1.40", features = ["macros", "process", "rt-multi-thread", "sync", "time", "io-util"] }
+
+# terminal UI + input
+ratatui = { version = "0.26", default-features = false, features = ["crossterm"] }
+crossterm = "0.28"
+
+# error handling and logging
+anyhow = "1.0"
+log = "0.4"
+env_logger = "0.11"
+
+# serialization (for future state persistence)
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+# optional utils for parsing mesh-cfgclient output
+regex = "1.10"
+
+[build-dependencies]
+# none required yet
+
+[profile.release]
+opt-level = 3
+codegen-units = 1
+lto = true
+strip = true
+panic = "abort"
+
+[profile.dev]
+opt-level = 1
+
