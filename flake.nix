@@ -103,7 +103,9 @@ installPhase = builtins.readFile ./scripts/install-phase.sh;
           pname = "mesh-tui";
           version = "0.1.0";
           src = ./.;
-          # cargoLock optional; will use ./Cargo.lock if present
+					cargoLock = {
+						lockFile = ./Cargo.lock;
+					};
           buildInputs = [ pkgs.pkg-config pkgs.dbus pkgs.libusb pkgs.glib ];
           nativeBuildInputs = [ pkgs.openssl ];
         };

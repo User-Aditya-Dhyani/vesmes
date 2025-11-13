@@ -1,6 +1,6 @@
 # === Rust build artifacts ===
 /target/
-/Cargo.lock
+
 **/*.rs.bk
 
 # === Nix build results ===
