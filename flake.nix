@@ -4,7 +4,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-24.05";
     flake-utils.url = "github:numtide/flake-utils";
-    rust-overlay.url = "github:oxalica/rust-overlay";
+		rust-overlay.url = "github:oxalica/rust-overlay";
   };
 
   outputs = { self, nixpkgs, flake-utils, rust-overlay, ... }:
@@ -12,11 +12,11 @@
       let
         pkgs = import nixpkgs { 
         inherit system; 
-        overlays = [ rust-overlay.overlays.default ];
+				overlays = [ (import rust-overlay) ];
         };
         stdenv = pkgs.stdenv;
         makeWrapper = pkgs.makeWrapper;
-        rustPlatform = pkgs.rustPlatform;
+
 
         ####################################################################
         # 1) Pin BlueZ 5.72 tarball
@@ -99,16 +99,43 @@ installPhase = builtins.readFile ./scripts/install-phase.sh;
         # 2) Build the Rust mesh-tui crate from this repo
         #    (the repo must contain Cargo.toml and src/)
         ####################################################################
-        meshTuiCrate = rustPlatform.buildRustPackage rec {
-          pname = "mesh-tui";
-          version = "0.1.0";
-          src = ./.;
-					cargoLock = {
-						lockFile = ./Cargo.lock;
+				meshTuiCrate = let
+					rustToolchain = pkgs.rust-bin.stable.latest.default;
+					rustPlatform = pkgs.makeRustPlatform {
+						cargo = rustToolchain;
+						rustc = rustToolchain;
 					};
-          buildInputs = [ pkgs.pkg-config pkgs.dbus pkgs.libusb pkgs.glib ];
-          nativeBuildInputs = [ pkgs.openssl ];
-        };
+				in
+				rustPlatform.buildRustPackage rec {
+					pname = "mesh-tui";
+					version = "0.1.0";
+					src = ./.;
+					cargoLock = { lockFile = ./Cargo.lock; };
+
+					# tools required for the build scripts / compile-time must be in nativeBuildInputs
+					nativeBuildInputs = [
+						pkgs.pkg-config   # -> used by libdbus-sys / build.rs
+						pkgs.openssl
+					];
+
+					# libraries to link to at build/runtime
+					buildInputs = [
+						bluez_5_72       # ensure the bluez pkgconfig / headers are present in the build environment
+						pkgs.dbus
+						pkgs.libusb
+						pkgs.glib
+					];
+
+					# Make sure the Rust build sees the .pc files from BlueZ + dbus/libusb
+					preBuild = ''
+						export PKG_CONFIG_PATH="${bluez_5_72}/lib/pkgconfig:${pkgs.dbus}/lib/pkgconfig:${pkgs.libusb}/lib/pkgconfig:${pkgs.glib}/lib/pkgconfig:$PKG_CONFIG_PATH"
+						echo "PKG_CONFIG_PATH for build: $PKG_CONFIG_PATH"
+					'';
+
+					# keep other defaults (vendor / cargo hooks) intact
+				};
+
+
 
         ####################################################################
         # 3) Compose hermetic runtime via symlinkJoin (bundle bluez, rust binary, libs)
@@ -130,7 +157,7 @@ installPhase = builtins.readFile ./scripts/install-phase.sh;
             mkdir -p $out/bin
 
             # Copy mesh-tui binary if present
-            if [ -d ${meshTuiCrate}/bin ]; then
+            if [ -d ${meshTuiCrate}/bin ] && [ "${meshTuiCrate}" != "$out" ]; then
               cp -a ${meshTuiCrate}/bin/* $out/bin/ || true
             fi
 
@@ -176,9 +203,9 @@ INSTALLFW
             chmod +x $out/bin/install-firmware
 
             # makeWrapper: create run-mesh-tui that sets closure environment and includes sudo prompts when needed
-            makeWrapper ''${meshTuiCrate}/bin/mesh-tui $out/bin/run-mesh-tui \
-              --set PATH ''${bluez_5_72}/bin:''${pkgs.dbus}/bin:''${pkgs.libusb}/bin:$PATH \
-              --set LD_LIBRARY_PATH ''${bluez_5_72}/lib:''${pkgs.dbus}/lib:''${pkgs.libusb}/lib:$LD_LIBRARY_PATH \
+            makeWrapper ${meshTuiCrate}/bin/mesh-tui $out/bin/run-mesh-tui \
+              --set PATH ${bluez_5_72}/bin:${pkgs.dbus}/bin:${pkgs.libusb}/bin:$PATH \
+              --set LD_LIBRARY_PATH ${bluez_5_72}/lib:${pkgs.dbus}/lib:${pkgs.libusb}/lib:$LD_LIBRARY_PATH \
               --set XDG_DATA_HOME \"$HOME/.local/share/mesh-tui\" \
               --set XDG_STATE_HOME \"$HOME/.local/state/mesh-tui\"
 
@@ -359,7 +386,7 @@ RUNEOF
 
 				devShells.default = pkgs.mkShell {
 					buildInputs = [
-						(pkgs.rust-bin.stable.latest.default)
+						pkgs.rust-bin.stable.latest.default
 						bluez_5_72
 						pkgs.dbus
 						pkgs.pkg-config
