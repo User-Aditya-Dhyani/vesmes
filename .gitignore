@@ -1,0 +1,42 @@
+# === Rust build artifacts ===
+/target/
+/Cargo.lock
+**/*.rs.bk
+
+# === Nix build results ===
+/result
+/nix-result*
+/.nix-*
+*.drv
+*.out
+
+# === Logs & temp files ===
+*.log
+*.tmp
+*.swp
+*.bak
+
+# === System & editor files ===
+.DS_Store
+Thumbs.db
+*.kate-swp
+*~
+.#*
+.idea/
+.vscode/
+*.iml
+
+# === Build scripts & intermediate ===
+/build/
+/dist/
+/out/
+/debug/
+
+# === Generated files ===
+/flake.lock
+/scripts/install-phase.sh.bak
+
+# === Misc ===
+.env
+.envrc
+
