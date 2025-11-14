@@ -194,6 +194,15 @@ if ! mgmt_free; then
 fi
 
 ###############################################################################
+# 5.5) Ensure adapter is powered on (required for mesh to function)
+###############################################################################
+if command -v btmgmt >/dev/null 2>&1; then
+  tt "Powering on Bluetooth adapter…"
+  sudo btmgmt power on >/dev/null 2>&1 || true
+  sudo btmgmt le on    >/dev/null 2>&1 || true
+fi
+
+###############################################################################
 # 6) start hermetic meshd (user → root fallback)
 ###############################################################################
 log "starting hermetic meshd"
