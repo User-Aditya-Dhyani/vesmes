@@ -46,29 +46,66 @@ if [ ! -S "$DBUS_SOCKET" ]; then
 fi
 
 ###############################################################################
-# 2. Stop bluetoothd if running (non-destructive)
+# 2. Stop bluetoothd if running (non-destructive, with sudo fallback)
 ###############################################################################
 if pgrep -x bluetoothd >/dev/null; then
   echo "System bluetoothd detected; attempting to release adapter..."
   if command -v btmgmt >/dev/null 2>&1; then
-    btmgmt power off || true
+    # Prefer non-root attempt first
+    if ! btmgmt power off >/dev/null 2>&1; then
+      # If it failed due to permissions, try with sudo if available
+      if command -v sudo >/dev/null 2>&1; then
+        echo "btmgmt power off failed; attempting with sudo..."
+        if sudo btmgmt power off >/dev/null 2>&1; then
+          echo "Adapter powered off (sudo btmgmt)."
+        else
+          echo "sudo btmgmt failed; will try to stop bluetoothd service."
+        fi
+      else
+        echo "btmgmt power off failed and sudo not available."
+      fi
+    fi
+    sleep 0.2
+  else
+    # If btmgmt isn't present, try dbus shutdown or systemctl
+    if command -v dbus-send >/dev/null 2>&1; then
+      dbus-send --system --print-reply --dest=org.bluez /org/bluez/hci0 \
+        org.freedesktop.DBus.Properties.Set string:"org.bluez.Adapter1" string:"Powered" variant:boolean:false >/dev/null 2>&1 || true
+      sleep 0.2
+    fi
+  fi
+
+  # If bluetoothd still exists, attempt systemctl stop (sudo) or pkill
+  if pgrep -x bluetoothd >/dev/null 2>&1; then
+    if command -v systemctl >/dev/null 2>&1 && command -v sudo >/dev/null 2>&1; then
+      echo "Stopping bluetooth.service with sudo systemctl..."
+      sudo systemctl stop bluetooth.service || true
+    elif command -v sudo >/dev/null 2>&1; then
+      echo "Attempting sudo pkill bluetoothd..."
+      sudo pkill -f bluetoothd || true
+    else
+      echo "Unable to fully stop bluetoothd (no sudo). Continuing; meshd may fail to acquire adapter."
+    fi
     sleep 0.2
   fi
 fi
 
 ###############################################################################
-# 3. Start bluetooth-meshd
+# 3. Start bluetooth-meshd (use correct flag name --storage)
 ###############################################################################
 mkdir -p "$RUNTIME_DIR/mesh-state"
 
-"$MESHD_BIN" --state-dir "$RUNTIME_DIR/mesh-state" \
+# Prefer --storage (BlueZ bluetooth-meshd expects --storage), and do not detach so we can catch immediate exits.
+"$MESHD_BIN" --storage "$RUNTIME_DIR/mesh-state" --nodetach \
   >> "$LOGDIR/meshd.log" 2>&1 &
 
 MESHD_PID=$!
-sleep 0.4
+sleep 0.5
 
 if ! ps -p $MESHD_PID >/dev/null; then
-  echo "meshd failed; see $LOGDIR/meshd.log"
+  echo "meshd failed to start; see $LOGDIR/meshd.log"
+  echo "---- meshd.log (tail) ----"
+  tail -n 80 "$LOGDIR/meshd.log" || true
   exit 1
 fi
 
