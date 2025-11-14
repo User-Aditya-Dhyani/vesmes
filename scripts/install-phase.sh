@@ -1,102 +1,103 @@
 #!/usr/bin/env bash
 set -euo pipefail
-echo "🧩 installPhase: running make install with PATH-wrapped mkdir/install"
+
+echo "[install-phase] Starting install..."
 
 FAKEBIN="$PWD/.install-fakebin"
 mkdir -p "$FAKEBIN"
 
-# ---- mkdir wrapper ----
-cat > "$FAKEBIN/mkdir" <<'EOF_MKDIR'
-#!/usr/bin/env bash
-set -euo pipefail
-OUT="${OUT:-}"
-newargs=()
-for arg in "$@"; do
-  case "$arg" in
-    /etc/dbus-1/*)
-      newargs+=("$OUT${arg#/etc}")
-      ;;
-    /etc/dbus-1)
-      newargs+=("$OUT/etc/dbus-1")
-      ;;
-    *)
-      newargs+=("$arg")
-      ;;
-  esac
-done
-/bin/mkdir "${newargs[@]}"
-EOF_MKDIR
-
-chmod +x "$FAKEBIN/mkdir"
-
-# ---- install wrapper ----
-cat > "$FAKEBIN/install" <<'EOF_INSTALL'
+###############################################################################
+# mkdir wrapper
+###############################################################################
+cat > "$FAKEBIN/mkdir" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 OUT="${OUT:-}"
 args=()
-for a in "$@"; do args+=("$a"); done
-newargs=()
-for a in "${args[@]}"; do
+for a in "$@"; do
   case "$a" in
-    /etc/dbus-1/*)
-      newargs+=("$OUT${a#/etc}")
+    /etc/*)
+      args+=("$OUT${a#/etc}")
       ;;
-    /etc/dbus-1)
-      newargs+=("$OUT/etc/dbus-1")
+    /var/*)
+      args+=("$OUT${a#/var}")
       ;;
     *)
-      newargs+=("$a")
+      args+=("$a")
       ;;
   esac
 done
-/bin/install "${newargs[@]}"
-EOF_INSTALL
+/bin/mkdir "${args[@]}"
+EOF
+chmod +x "$FAKEBIN/mkdir"
 
+###############################################################################
+# install wrapper
+###############################################################################
+cat > "$FAKEBIN/install" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+OUT="${OUT:-}"
+args=()
+for a in "$@"; do
+  case "$a" in
+    /etc/*)
+      args+=("$OUT${a#/etc}")
+      ;;
+    /var/*)
+      args+=("$OUT${a#/var}")
+      ;;
+    *)
+      args+=("$a")
+      ;;
+  esac
+done
+/bin/install "${args[@]}"
+EOF
 chmod +x "$FAKEBIN/install"
 
-export OUT="$out"
 export PATH="$FAKEBIN:$PATH"
+export OUT="$out"
 
-make install DESTDIR="$out" || {
-  echo "make install failed — partial install preserved" >&2
-}
+###############################################################################
+# Execute upstream install into DESTDIR=$out
+###############################################################################
+make install DESTDIR="$out"
 
-rm -rf "$FAKEBIN" || true
+rm -rf "$FAKEBIN"
 
-if [ -d "$out/etc/dbus-1" ]; then
-  mkdir -p "$out/share/dbus-1" || true
-fi
-
-# ---- NEW: pkgconfig normalization ----
-echo "🔧 Normalizing pkgconfig layout..."
-
-mkdir -p "$out/lib/pkgconfig"
-
-# Move .pc files from /usr/lib/pkgconfig → /lib/pkgconfig
-if [ -d "$out/usr/lib/pkgconfig" ]; then
-  echo "  Moving pkgconfig files from usr/lib → lib"
-  cp -r "$out/usr/lib/pkgconfig/"* "$out/lib/pkgconfig/" || true
-fi
-
-# Also move headers, binaries, etc., if BlueZ nested them under /usr
+###############################################################################
+# Flatten /usr
+###############################################################################
 if [ -d "$out/usr" ]; then
-  echo "  Flattening /usr into $out"
-  cp -rT "$out/usr" "$out" || true
+  echo "[install-phase] Flattening /usr into $out"
+  cp -aT "$out/usr" "$out"
   rm -rf "$out/usr"
 fi
 
-# ---- final verification ----
-echo "Installed binaries in $out/bin and $out/libexec/bluetooth:"
-ls -la "$out/bin" 2>/dev/null || true
-ls -la "$out/libexec/bluetooth" 2>/dev/null || true
+###############################################################################
+# Ensure dbus dirs exist
+###############################################################################
+mkdir -p "$out/etc/dbus-1" "$out/share/dbus-1"
 
-if [ -d "$out/lib/pkgconfig" ]; then
-  echo "Found pkgconfig directory at: $out/lib/pkgconfig"
-  ls -1 "$out/lib/pkgconfig" || true
-else
-  echo "⚠️ No pkgconfig directory found under $out/lib"
-fi
+###############################################################################
+# Normalize pkgconfig dirs
+###############################################################################
+mkdir -p "$out/lib/pkgconfig"
+for d in "$out/lib/pkgconfig" "$out/lib64/pkgconfig"; do
+  if [ -d "$d" ]; then
+    cp -a "$d/"* "$out/lib/pkgconfig/" 2>/dev/null || true
+  fi
+done
 
-echo "✅ installPhase complete."
+###############################################################################
+# Display installed outputs
+###############################################################################
+echo "[install-phase] Final bin dir:"
+ls -la "$out/bin" || true
+
+echo "[install-phase] Final libexec/bluetooth:"
+ls -la "$out/libexec/bluetooth" || true
+
+echo "[install-phase] DONE"
 

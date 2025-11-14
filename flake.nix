@@ -227,7 +227,16 @@ EOF_FW
                 mkdir -p "$out/bin"
                 ln -s "$candidate" "$out/bin/$(basename "$candidate")" || true
               fi
-            done
+            done											
+						# Add meshd explicitly (bluez renamed it to bluetooth-meshd)
+						for candidate in \
+							"${bluez_5_72}/libexec/bluetooth/bluetooth-meshd" \
+							"${bluez_5_72}/libexec/bluetooth/meshd" \
+						; do
+							if [ -x "$candidate" ] && [ ! -e "$out/bin/bluetooth-meshd" ]; then
+								ln -s "$candidate" "$out/bin/bluetooth-meshd"
+							fi
+						done
 
             for f in bluetoothd meshctl mesh-cfgtest btattach btmon bluetoothctl; do
               for candidate in \
