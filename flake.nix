@@ -174,6 +174,12 @@
             cp -a ${./scripts/run-mesh-tui.sh} $out/bin/run-mesh-tui || true
             cp -a ${./scripts/adapter-release.sh} $out/bin/adapter-release.sh || true
             cp -a ${./scripts/dbus-minimal.conf} $out/share/mesh-tui/dbus-minimal.conf || true
+            
+						cp -a ${./scripts/mesh-tui-install-system-support.sh} $out/bin/mesh-tui-install-system-support || true
+						chmod +x $out/bin/mesh-tui-install-system-support
+
+						cp -a ${./scripts/mesh-tui-uninstall-system-support.sh} $out/bin/mesh-tui-uninstall-system-support || true
+						chmod +x $out/bin/mesh-tui-uninstall-system-support
 
             chmod +x $out/bin/run-mesh-tui || true
             chmod +x $out/bin/adapter-release.sh || true
@@ -257,19 +263,50 @@ EOF_FW
 
 
       in
-      {
-        packages.default = hermeticRuntime;
-        packages.bluez_5_72 = bluez_5_72;
+      rec {
+        packages = {
+          default = hermeticRuntime;
+          bluez_5_72 = bluez_5_72;
 
-        apps.default = {
-          type = "app";
-          program = "${hermeticRuntime}/bin/run-mesh-tui";
+          # installer/uninstaller exposed as separate package outputs
+          installers = {
+            installer = pkgs.writeScriptBin "mesh-tui-install-system-support" (
+              builtins.readFile ./scripts/mesh-tui-install-system-support.sh
+            );
+            uninstaller = pkgs.writeScriptBin "mesh-tui-uninstall-system-support" (
+              builtins.readFile ./scripts/mesh-tui-uninstall-system-support.sh
+            );
+          };
+        };
 
-          # meta helps `nix flake check` avoid warnings and makes the app discoverable
-          meta = {
-            description = "Run the hermetic mesh-tui runtime (BlueZ + mesh-tui)";
-            maintainers = with pkgs.lib.maintainers; [ ];
-            platforms = [ "x86_64-linux" ];
+        # Expose runnable apps; users can `nix run .#installer` etc.
+        apps = let pkgsOut = packages; in {
+          default = {
+            type = "app";
+            program = "${hermeticRuntime}/bin/run-mesh-tui";
+            meta = {
+              description = "Run mesh-tui (hermetic BlueZ 5.72 + auto-installer)";
+              mainProgram = "run-mesh-tui";
+              platforms = [ "x86_64-linux" ];
+            };
+          };
+
+          installer = {
+            type = "app";
+            program = "${pkgsOut.installers.installer}/bin/mesh-tui-install-system-support";
+            meta = {
+              description = "Install system DBus policy and AppArmor local lines for mesh-tui (requires sudo)";
+              platforms = [ "x86_64-linux" ];
+            };
+          };
+
+          uninstaller = {
+            type = "app";
+            program = "${pkgsOut.installers.uninstaller}/bin/mesh-tui-uninstall-system-support";
+            meta = {
+              description = "Uninstall mesh-tui system support (restores backups if present)";
+              platforms = [ "x86_64-linux" ];
+            };
           };
         };
 
